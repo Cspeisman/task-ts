@@ -1,4 +1,4 @@
-# task-ts
+# @cspeisman/task-ts
 
 Typed errors and composable async work, with an object-oriented API.
 
@@ -6,17 +6,10 @@ Inspired by the [Effect-TS library](https://effect.website/), task-ts brings the
 
 ## Getting started
 
-Build the package from this directory:
+Install the package:
 
 ```sh
-npm install
-npm run build
-```
-
-Then install it in your application using its local path:
-
-```sh
-npm install /path/to/task-ts
+npm install @cspeisman/task-ts
 ```
 
 ## Example
@@ -24,7 +17,7 @@ npm install /path/to/task-ts
 Extend `Service` to use task helpers inside your classes. Errors use a literal `kind` field so TypeScript can infer each handler's error type.
 
 ```ts
-import { Service } from "task-ts";
+import { Service } from "@cspeisman/task-ts";
 
 class InvalidName {
   readonly kind = "InvalidName";
@@ -71,7 +64,7 @@ Use `Task` directly, or extend `Service` for protected versions of the four crea
 For work that can throw or reject:
 
 ```ts
-import { Task } from "task-ts";
+import { Task } from "@cspeisman/task-ts";
 
 const result = await Task.try(
   () => JSON.parse('{"count": 3}') as { count: number },

@@ -1,5 +1,5 @@
 {
-  "name": "task-ts",
+  "name": "@cspeisman/task-ts",
   "version": "0.1.0",
   "description": "Object-oriented tasks with typed errors, inspired by Effect.",
   "type": "module",
@@ -12,6 +12,9 @@
     }
   },
   "files": ["dist"],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
