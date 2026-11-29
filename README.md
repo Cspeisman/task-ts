@@ -54,12 +54,31 @@ Use `Task` directly, or extend `Service` for protected versions of the four crea
 | `Task.fail(error)` | Create a typed failure. |
 | `Task.try(operation, onError)` | Wrap synchronous or async work and convert thrown errors. |
 | `Task.fromNullable(value, onNull)` | Fail when a value is `null` or `undefined`. |
+| `Task.all(tasks, options?)` | Run tasks in parallel, optionally with `{ concurrency: n }`. |
 | `.map(fn)` | Transform a value or return another task; its errors join the error type. |
 | `.mapError(fn)` | Transform a typed failure. |
 | `.tap(fn)` | Run a side effect, awaiting it and keeping the original value. |
 | `.catchTags(handlers)` | Recover typed failures by `kind`, returning plain values. |
 | `.runResult()` | Execute and return `{ ok: true, value }` or `{ ok: false, error }`. |
 | `.runPromise()` | Execute after all typed errors have been handled. |
+
+`Task.all` accepts either an array/tuple of tasks (returns an array/tuple of values), or an object of tasks (returns an object of values). Use `{ concurrency: n }` to limit the number of tasks running at once.
+
+```ts
+import { Task } from "@cspeisman/task-ts";
+
+const fetchA = Task.succeed("a");
+const fetchB = Task.succeed("b");
+const fetchC = Task.succeed("c");
+
+const values = await Task.all([fetchA, fetchB, fetchC] as const, {
+  concurrency: 2,
+})
+  .catchTags({})
+  .runPromise();
+
+// values is typed as [string, string, string]
+```
 
 For work that can throw or reject:
 

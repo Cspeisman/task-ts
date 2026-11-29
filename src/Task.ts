@@ -4,6 +4,14 @@ export type Result<A, E> =
 
 export type TaggedError = { readonly kind: string };
 
+type TaskValue<T> = T extends Task<infer A, any> ? A : never;
+type TaskError<T> = T extends Task<any, infer E> ? E : never;
+
+export type TaskAllOptions = {
+  /** Maximum number of tasks to run at the same time. */
+  readonly concurrency?: number;
+};
+
 export type Handlers<E extends TaggedError> = {
   [K in E["kind"]]: (
     error: Extract<E, { readonly kind: K }>
@@ -45,6 +53,128 @@ export class Task<A, E extends TaggedError = never> {
         ? { ok: false, error: onNull() }
         : { ok: true, value }
     );
+  }
+
+  static all<const T extends ReadonlyArray<Task<any, TaggedError>>>(
+    tasks: T,
+    options?: TaskAllOptions
+  ): Task<{ [K in keyof T]: TaskValue<T[K]> }, TaskError<T[number]>>;
+  static all<const R extends Record<string, Task<any, TaggedError>>>(
+    tasks: R,
+    options?: TaskAllOptions
+  ): Task<{ [K in keyof R]: TaskValue<R[K]> }, TaskError<R[keyof R]>>;
+  static all(
+    tasks:
+      | ReadonlyArray<Task<any, TaggedError>>
+      | Record<string, Task<any, TaggedError>>,
+    options?: TaskAllOptions
+  ): Task<unknown, TaggedError> {
+    return new Task<unknown, TaggedError>(async () => {
+      const toPositiveInteger = (n: number): number => {
+        if (!Number.isFinite(n)) return 0;
+        return Math.floor(n);
+      };
+
+      const declaredConcurrency = options?.concurrency;
+      const concurrency =
+        declaredConcurrency === undefined
+          ? Number.POSITIVE_INFINITY
+          : toPositiveInteger(declaredConcurrency);
+
+      if (concurrency <= 0) {
+        throw new Error("Task.all: concurrency must be a positive integer");
+      }
+
+      const runAll = async (
+        effectTasks: ReadonlyArray<Task<any, TaggedError>>
+      ): Promise<Result<ReadonlyArray<unknown>, TaggedError>> => {
+        if (effectTasks.length === 0) {
+          return { ok: true, value: [] };
+        }
+
+        const values: unknown[] = new Array(effectTasks.length);
+
+        return new Promise((resolve, reject) => {
+          let settled = false;
+          let nextIndex = 0;
+          let running = 0;
+          let completed = 0;
+
+          const settleOk = (): void => {
+            if (settled) return;
+            settled = true;
+            resolve({ ok: true, value: values });
+          };
+
+          const settleErr = (error: Result<never, TaggedError>): void => {
+            if (settled) return;
+            settled = true;
+            resolve(error);
+          };
+
+          const launch = (): void => {
+            while (
+              !settled &&
+              running < concurrency &&
+              nextIndex < effectTasks.length
+            ) {
+              const currentIndex = nextIndex;
+              nextIndex++;
+              running++;
+
+              effectTasks[currentIndex]!
+                .evaluate()
+                .then((result) => {
+                  running--;
+                  if (settled) return;
+
+                  if (!result.ok) {
+                    settleErr(result as Result<never, TaggedError>);
+                    return;
+                  }
+
+                  values[currentIndex] = result.value;
+                  completed++;
+
+                  if (completed === effectTasks.length) {
+                    settleOk();
+                    return;
+                  }
+
+                  launch();
+                })
+                .catch((cause) => {
+                  running--;
+                  if (settled) return;
+                  settled = true;
+                  reject(cause);
+                });
+            }
+          };
+
+          launch();
+        });
+      };
+
+      if (Array.isArray(tasks)) {
+        return runAll(tasks);
+      }
+
+      const entries = Object.entries(tasks);
+      if (entries.length === 0) {
+        return { ok: true, value: {} };
+      }
+
+      const result = await runAll(entries.map(([, task]) => task));
+      if (!result.ok) return result;
+
+      const record: Record<string, unknown> = {};
+      for (let index = 0; index < entries.length; index++) {
+        record[entries[index]![0]] = result.value[index];
+      }
+
+      return { ok: true, value: record };
+    });
   }
 
   // A returned Task is executed and its typed errors join this task's errors.

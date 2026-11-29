@@ -1,6 +1,6 @@
 {
   "name": "@cspeisman/task-ts",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Object-oriented tasks with typed errors, inspired by Effect.",
   "type": "module",
   "main": "./dist/index.js",
