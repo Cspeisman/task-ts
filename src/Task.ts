@@ -1,3 +1,5 @@
+import { getConcurrency, runAllTasks } from "./concurrency.js";
+
 export type Result<A, E> =
   | { readonly ok: true; readonly value: A }
   | { readonly ok: false; readonly error: E };
@@ -70,94 +72,10 @@ export class Task<A, E extends TaggedError = never> {
     options?: TaskAllOptions
   ): Task<unknown, TaggedError> {
     return new Task<unknown, TaggedError>(async () => {
-      const toPositiveInteger = (n: number): number => {
-        if (!Number.isFinite(n)) return 0;
-        return Math.floor(n);
-      };
-
-      const declaredConcurrency = options?.concurrency;
-      const concurrency =
-        declaredConcurrency === undefined
-          ? Number.POSITIVE_INFINITY
-          : toPositiveInteger(declaredConcurrency);
-
-      if (concurrency <= 0) {
-        throw new Error("Task.all: concurrency must be a positive integer");
-      }
-
-      const runAll = async (
-        effectTasks: ReadonlyArray<Task<any, TaggedError>>
-      ): Promise<Result<ReadonlyArray<unknown>, TaggedError>> => {
-        if (effectTasks.length === 0) {
-          return { ok: true, value: [] };
-        }
-
-        const values: unknown[] = new Array(effectTasks.length);
-
-        return new Promise((resolve, reject) => {
-          let settled = false;
-          let nextIndex = 0;
-          let running = 0;
-          let completed = 0;
-
-          const settleOk = (): void => {
-            if (settled) return;
-            settled = true;
-            resolve({ ok: true, value: values });
-          };
-
-          const settleErr = (error: Result<never, TaggedError>): void => {
-            if (settled) return;
-            settled = true;
-            resolve(error);
-          };
-
-          const launch = (): void => {
-            while (
-              !settled &&
-              running < concurrency &&
-              nextIndex < effectTasks.length
-            ) {
-              const currentIndex = nextIndex;
-              nextIndex++;
-              running++;
-
-              effectTasks[currentIndex]!
-                .evaluate()
-                .then((result) => {
-                  running--;
-                  if (settled) return;
-
-                  if (!result.ok) {
-                    settleErr(result as Result<never, TaggedError>);
-                    return;
-                  }
-
-                  values[currentIndex] = result.value;
-                  completed++;
-
-                  if (completed === effectTasks.length) {
-                    settleOk();
-                    return;
-                  }
-
-                  launch();
-                })
-                .catch((cause) => {
-                  running--;
-                  if (settled) return;
-                  settled = true;
-                  reject(cause);
-                });
-            }
-          };
-
-          launch();
-        });
-      };
+      const concurrency = getConcurrency(options);
 
       if (Array.isArray(tasks)) {
-        return runAll(tasks);
+        return runAllTasks(tasks, concurrency);
       }
 
       const entries = Object.entries(tasks);
@@ -165,7 +83,10 @@ export class Task<A, E extends TaggedError = never> {
         return { ok: true, value: {} };
       }
 
-      const result = await runAll(entries.map(([, task]) => task));
+      const result = await runAllTasks(
+        entries.map(([, task]) => task),
+        concurrency
+      );
       if (!result.ok) return result;
 
       const record: Record<string, unknown> = {};
